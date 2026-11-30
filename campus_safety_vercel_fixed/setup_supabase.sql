@@ -1,0 +1,18 @@
+BEGIN;
+CREATE SCHEMA IF NOT EXISTS campus_app_private;
+REVOKE ALL ON SCHEMA campus_app_private FROM PUBLIC, anon, authenticated;
+SET LOCAL search_path TO campus_app_private, pg_catalog;
+CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY, client_request_id TEXT UNIQUE, user_id TEXT NOT NULL, student_name TEXT NOT NULL, student_id TEXT, department TEXT, phone TEXT, incident_type TEXT NOT NULL, status TEXT NOT NULL, latitude REAL, longitude REAL, accuracy REAL, location_name TEXT, description TEXT DEFAULT '', assigned_to TEXT, resolution_notes TEXT DEFAULT '', started_at TEXT NOT NULL, resolved_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS timeline(id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id), actor_id TEXT, actor_name TEXT, event_type TEXT NOT NULL, description TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id), type TEXT NOT NULL, filename TEXT NOT NULL, file_size INTEGER DEFAULT 0, duration REAL, upload_status TEXT NOT NULL DEFAULT 'queued', checksum TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY, incident_id TEXT REFERENCES incidents(id), recipient_id TEXT, title TEXT NOT NULL, message TEXT NOT NULL, notification_type TEXT NOT NULL, status TEXT NOT NULL, is_read INTEGER DEFAULT 0, sent_at TEXT NOT NULL, read_at TEXT);
+CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY, incident_id TEXT REFERENCES incidents(id), recipient_id TEXT, phone_number TEXT, call_status TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, duration INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS actions(id TEXT PRIMARY KEY, incident_id TEXT REFERENCES incidents(id), admin_id TEXT, actor_name TEXT, action TEXT NOT NULL, notes TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs(id TEXT PRIMARY KEY, actor_id TEXT, incident_id TEXT, action TEXT NOT NULL, details TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contacts(id TEXT PRIMARY KEY, name TEXT, department TEXT, phone TEXT, email TEXT, priority INTEGER, is_active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('student','administrator')), student_id TEXT UNIQUE, register_number TEXT UNIQUE, department TEXT, phone TEXT, year_of_study TEXT, status TEXT NOT NULL DEFAULT 'active', last_login_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires DOUBLE PRECISION NOT NULL);
+CREATE TABLE IF NOT EXISTS login_attempts(email TEXT PRIMARY KEY, attempts INTEGER NOT NULL, window_start DOUBLE PRECISION NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence_bytes(evidence_id TEXT PRIMARY KEY REFERENCES evidence(id) ON DELETE CASCADE, payload BYTEA NOT NULL);
+REVOKE ALL ON ALL TABLES IN SCHEMA campus_app_private FROM PUBLIC, anon, authenticated;
+COMMIT;
