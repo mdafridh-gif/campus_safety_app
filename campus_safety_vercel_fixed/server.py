@@ -120,7 +120,10 @@ class Handler(BaseHTTPRequestHandler):
                     if u["role"]=="student" and e["user_id"]!=u["id"]:raise PermissionError("You do not have access to this evidence.")
                     obj=c.execute("SELECT payload FROM evidence_bytes WHERE evidence_id=?",(eid,)).fetchone()
                     if not obj:return self.send_json({"error":"Evidence file is unavailable."},404)
-                    data=bytes(obj["payload"]); self.send_response(200); self.send_header("Content-Type","application/octet-stream"); self.send_header("Content-Length",str(len(data))); self.send_header("Content-Disposition",f'attachment; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", e["filename"])}"'); self.send_header("Cache-Control","private, no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data); return
+                    data=bytes(obj["payload"]); media_type=mimetypes.guess_type(e["filename"])[0] or "application/octet-stream"
+                    if e["type"]=="audio" and e["filename"].lower().endswith(".webm"):media_type="audio/webm"
+                    elif e["type"]=="video" and e["filename"].lower().endswith(".webm"):media_type="video/webm"
+                    self.send_response(200); self.send_header("Content-Type",media_type); self.send_header("Content-Length",str(len(data))); self.send_header("Content-Disposition",f'attachment; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", e["filename"])}"'); self.send_header("Cache-Control","private, no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(data); return
                 if path=="/api/admin/reports":
                     if u["role"]=="student": raise PermissionError("Administrator access required.")
                     return self.send_json({"categories":[rowdict(x) for x in c.execute("SELECT incident_type name,count(*) value FROM incidents GROUP BY incident_type")],"locations":[rowdict(x) for x in c.execute("SELECT location_name name,count(*) value FROM incidents GROUP BY location_name")],"statuses":[rowdict(x) for x in c.execute("SELECT status name,count(*) value FROM incidents GROUP BY status")]})
@@ -217,7 +220,9 @@ class Handler(BaseHTTPRequestHandler):
                         if supplied_id and not c.execute("SELECT id FROM evidence WHERE id=? AND incident_id=?",(eid,iid)).fetchone():return self.send_json({"error":"Evidence item not found for this incident."},404)
                         if payload:
                             if typ=="text":return self.send_json({"error":"Text notes do not accept a file."},422)
-                            try:blob=base64.b64decode(str(payload),validate=True)
+                            encoded=str(payload)
+                            if len(encoded)>((2*1024*1024+2)//3)*4:return self.send_json({"error":"Evidence file must be under 2 MB."},413)
+                            try:blob=base64.b64decode(encoded,validate=True)
                             except Exception:return self.send_json({"error":"Evidence encoding is invalid."},422)
                             if not blob or len(blob)>2*1024*1024:return self.send_json({"error":"Evidence file must be under 2 MB."},413)
                             checksum=hashlib.sha256(blob).hexdigest(); size=len(blob); stored="uploaded"
